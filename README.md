@@ -176,6 +176,118 @@ hook 按插件注册顺序串行执行。若你同时使用「整体替换 syste
 
 ---
 
+## 方案 A V2 版：plugin-v2（OpenCode 2 专用）
+
+> **OpenCode 2 的插件 API 与 V1 不兼容。** 上面的 `plugin/chinese-mode.ts` 只能在 V1 运行；V2 请使用本节提供的 `plugin-v2/chinese-mode/index.ts`。
+
+### 与 V1 版的差异
+
+| 项目 | V1 版 | V2 版 |
+| --- | --- | --- |
+| 插件入口 | 默认导出函数，返回 hook 对象 | `Plugin.define` + `setup(ctx)` |
+| system prompt hook | `experimental.chat.system.transform` | `ctx.session.hook("context")` |
+| 注入写法 | `output.system.push(string)` | `event.system.push({ type: "text", text })` |
+| `/chinese` 切换命令 | `commands/chinese.md` + `chinese-mode.ps1` | `ctx.command.transform` 注册，无外部脚本 |
+| 配置字段 | `plugin`（单数） | `plugins`（复数） |
+| 状态文件 | `~/.config/opencode/chinese-mode.json` | 相同，可直接沿用 |
+| 外部依赖 | Windows 需要 PowerShell 7 | 无，跨平台 |
+
+功能、注入文案、状态字段与 V1 版保持一致。`/chinese` 命令由插件本身注册，因此在 Windows / macOS / Linux / Android 上都不需要 PowerShell。
+
+### 安装
+
+#### 第 1 步：复制插件目录
+
+V2 要求 `plugins` 中配置的本地路径是**目录**，所以复制整个 `plugin-v2/chinese-mode` 目录，而不是单个 `.ts` 文件：
+
+```bash
+mkdir -p ~/.config/opencode/plugins
+cp -R plugin-v2/chinese-mode ~/.config/opencode/plugins/
+```
+
+Windows（PowerShell 7）：
+
+```powershell
+New-Item -ItemType Directory -Force "$HOME\.config\opencode\plugins" | Out-Null
+Copy-Item -Recurse plugin-v2\chinese-mode "$HOME\.config\opencode\plugins\"
+```
+
+安装后的文件应为：
+
+```text
+~/.config/opencode/plugins/chinese-mode/index.ts
+```
+
+#### 第 2 步：在全局 opencode.json 中注册插件
+
+V2 使用 `plugins`（复数）字段，路径相对于 `opencode.json` 所在目录解析：
+
+```json
+{
+  "$schema": "https://opencode.ai/config.json",
+  "plugins": [
+    "./plugins/chinese-mode"
+  ]
+}
+```
+
+如果已经存在其他插件，只做增量合并，保留原有内容：
+
+```json
+{
+  "$schema": "https://opencode.ai/config.json",
+  "plugins": [
+    "已有的其他插件",
+    "./plugins/chinese-mode"
+  ]
+}
+```
+
+> 在仓库内直接试用时，也可以把 `opencode.v2.json.example` 复制为项目根目录的 `opencode.json`，此时插件路径为 `./plugin-v2/chinese-mode`。
+
+#### 第 3 步：重载并验证
+
+保存配置后 OpenCode 会自动重载；也可以手动执行：
+
+```bash
+opencode reload
+```
+
+在 OpenCode 中执行：
+
+```text
+/chinese status
+```
+
+预期输出：
+
+```text
+中文模式: 已开启 (回复=中文, 思考=中文, 防漂移强化=开, 工具=默认)
+```
+
+也可以用 API 检查插件是否加载：
+
+```bash
+opencode api get /api/plugin
+```
+
+输出中应包含 `"id":"chinese-mode"` 且 `"state":{"status":"active"}`。
+
+### 使用与设置项
+
+V2 版与上面的 V1 版完全一致，`/chinese` 的全部参数（`on` / `off` / `status` / `tools-on` / `tools-off` / `enhanced-on` / `enhanced-off`）以及 `~/.config/opencode/chinese-mode.json` 的字段含义都不变。
+
+### 从 V1 升级
+
+1. 删除旧的 `~/.config/opencode/plugins/chinese-mode.ts`（如果存在）；
+2. 从 `opencode.json` 的 V1 `plugin` 数组中删除 `"./plugins/chinese-mode.ts"`；
+3. 按本节步骤安装 V2 版；
+4. 执行 `opencode reload`。
+
+状态文件 `~/.config/opencode/chinese-mode.json` 可以保留，V1/V2 格式兼容。不要同时加载 V1 和 V2 插件，否则中文指令可能被重复注入。
+
+---
+
 ## 方案 A 原版：提示词替换
 
 ### 解决的问题
@@ -224,16 +336,21 @@ compose agent 基于 [superpowers-zh](https://github.com/jnMetaCode/superpowers-
 ```
 opencode-zh-thinking/
 ├── README.md                   # 本文件
-├── opencode.json.example       # 语言 + superpowers-zh 插件 + chinese-mode 注册示例
+├── LICENSE                     # MIT 许可证
+├── opencode.json.example       # V1 配置示例
+├── opencode.v2.json.example    # V2 配置示例
 ├── AGENTS.md                   # 全局指令：语言要求 + 任务委托
 ├── instructions/
 │   └── workflow.md             # 工具调用后的语言保持规则
 ├── plugin/
-│   └── chinese-mode.ts         # 方案 A 更新版：中文模式插件本体
+│   └── chinese-mode.ts         # V1：中文模式插件本体
+├── plugin-v2/
+│   └── chinese-mode/
+│       └── index.ts            # V2：中文模式插件本体
 ├── commands/
-│   └── chinese.md              # 方案 A 更新版：/chinese 切换命令
+│   └── chinese.md              # V1：/chinese 切换命令
 ├── scripts/
-│   └── chinese-mode.ps1        # 方案 A 更新版：状态切换脚本
+│   └── chinese-mode.ps1        # V1：状态切换脚本
 └── prompts/
     ├── compose-zh.md           # compose 模式提示词（含 superpowers-zh 工作流）
     └── build-zh.txt            # build 模式完整中文翻译版
@@ -419,6 +536,17 @@ oc
 
 ## 更新说明
 
+### 2026-12-03
+
+- **新增 OpenCode 2 移植版：`plugin-v2/chinese-mode/index.ts`**
+  - 使用 V2 插件 API：`Plugin.define` + `setup(ctx)`
+  - system prompt 注入改用 `ctx.session.hook("context")`，写入 `event.system.push({ type: "text", text })`
+  - `/chinese` 改为 `ctx.command.transform` 注册，不再依赖 `commands/chinese.md` 和 PowerShell 脚本
+  - 状态文件与 V1 版相同，仍为 `~/.config/opencode/chinese-mode.json`
+- 新增 `opencode.v2.json.example`：使用 V2 的 `plugins`（复数）字段注册本地插件目录
+- 新增 `LICENSE`：MIT License
+- 已在 OpenCode v2.3.2 验证：插件状态 `active`，system prompt 注入和 `/chinese` 命令均正常
+
 ### 2026-08-28
 
 - **修复 Windows 中文环境下 `/chinese` 输出乱码**（感谢 [tttrove](https://github.com/tttrove) 反馈与提交 PR #2）
@@ -442,4 +570,4 @@ oc
 
 ## 许可证
 
-MIT
+本项目采用 [MIT License](LICENSE)。
