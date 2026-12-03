@@ -118,7 +118,7 @@ Write-Host "========================================" -ForegroundColor Cyan
 Write-Host ""
 
 try {
-    opencode attach http://localhost:$proxyPort
+    opencode --server http://localhost:$proxyPort
 } catch {
     Write-Host "`n[ERROR] 连接失败" -ForegroundColor Red
     Write-Host "请检查：" -ForegroundColor Yellow

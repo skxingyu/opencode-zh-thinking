@@ -40,9 +40,13 @@
 
 # 任务委托策略
 
-当遇到符合条件的情况时，使用 Task 工具自动派发给对应子 agent，由子 agent 独立完成工作并返回结果。
+OpenCode 2 使用 `subagent` 工具；OpenCode 1 对应 `Task` 工具。以下以 V2 为例。
 
-## 委托给 @researcher
+当遇到符合条件的情况时，使用 `subagent` 工具自动派发给对应子 agent，由子 agent 独立完成工作并返回结果。
+
+> `researcher` / `reviewer` 是示例自定义子 agent，需要在 OpenCode 配置中定义后才能使用；未定义时由主 agent 自行处理，或改用内置的 `explore` / `general` 子 agent。
+
+## 委托给 researcher（自定义 subagent）
 
 以下情况应当委托给 researcher：
 - 需要 10 条及以上搜索查询才能完成的调研
@@ -59,7 +63,7 @@
 
 researcher 完成调研后返回结构化报告，你阅读后继续后续工作。
 
-## 委托给 @reviewer
+## 委托给 reviewer（自定义 subagent）
 
 以下情况应当委托给 reviewer：
 - 需要对代码进行系统性审查

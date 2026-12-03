@@ -6,8 +6,9 @@
  * - V1: 默认导出一个返回 hook 对象的函数，使用 experimental.chat.system.transform
  * - V2: Plugin.define + setup(ctx)，使用 ctx.session.hook("context") 修改 event.system
  *
- * 功能保持不变：
- * - 每次 LLM 请求组装 system prompt 时，在末尾追加中文回复/思考指令；
+ * 功能：
+ * - 每次主对话模型请求组装 system prompt 时，在末尾追加中文回复/思考指令；
+ *   标题、压缩、临时生成等辅助请求不会注入（V2 的 context hook 只覆盖主对话）；
  * - 回复 / 思考 / 工具区域可独立开关；
  * - enhanced 强化段用于对抗英文工具输出导致的思考语言漂移；
  * - 状态存于 ~/.config/opencode/chinese-mode.json，每次请求前重新读取，切换即时生效；
@@ -15,7 +16,7 @@
  */
 
 import { Plugin } from "@opencode/plugin"
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
+import { existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs"
 import { homedir } from "node:os"
 import { dirname, join } from "node:path"
 
@@ -37,18 +38,30 @@ type State = {
  */
 const DEFAULT_STATE: State = { enabled: true, reply: true, thinking: true, tools: false, enhanced: true }
 
+// 状态文件很小，但 hook 会在每次模型请求前执行；缓存 mtime + size，
+// 文件未变化时不重复读取和解析。
+let cache: { key: string; state: State } | undefined
+
 /** 读取状态文件；文件缺失或损坏时静默回退到默认值，不影响正常会话 */
 function loadState(): State {
   try {
     if (!existsSync(STATE_FILE)) return { ...DEFAULT_STATE }
+
+    const stat = statSync(STATE_FILE)
+    const key = `${stat.mtimeMs}:${stat.size}`
+    if (cache?.key === key) return { ...cache.state }
+
     const raw = JSON.parse(readFileSync(STATE_FILE, "utf8")) as Partial<State>
-    return {
-      enabled: raw.enabled === true,
+    const state: State = {
+      // 缺省时保持“开启”，与 V1 脚本的默认值一致（原实现用 === true，会把旧格式文件误判为关闭）。
+      enabled: raw.enabled !== false,
       reply: raw.reply !== false,
       thinking: raw.thinking !== false,
       tools: raw.tools === true,
       enhanced: raw.enhanced !== false,
     }
+    cache = { key, state }
+    return { ...state }
   } catch {
     return { ...DEFAULT_STATE }
   }
@@ -57,20 +70,26 @@ function loadState(): State {
 /** 写回状态文件，供下一次 LLM 请求读取 */
 function saveState(state: State): void {
   mkdirSync(dirname(STATE_FILE), { recursive: true })
-  writeFileSync(STATE_FILE, `${JSON.stringify(state, null, 2)}\n`, "utf8")
+  // 先写临时文件再 rename，避免并发切换时读到半截 JSON。
+  const temp = `${STATE_FILE}.${process.pid}.tmp`
+  writeFileSync(temp, `${JSON.stringify(state, null, 2)}\n`, "utf8")
+  renameSync(temp, STATE_FILE)
+  cache = undefined
 }
 
 /** 生成与原 PowerShell 脚本一致的中文状态行 */
 function statusLine(state: State): string {
   const mode = state.enabled ? "已开启" : "已关闭"
-  const areas: string[] = []
-  if (state.enabled) {
-    areas.push(state.reply ? "回复=中文" : "回复=不注入")
-    areas.push(state.thinking ? "思考=中文" : "思考=不注入")
-    if (state.thinking) areas.push(state.enhanced ? "防漂移强化=开" : "防漂移强化=关")
-    areas.push(state.tools ? "工具=中文" : "工具=默认")
-  }
-  return areas.length > 0 ? `中文模式: ${mode} (${areas.join(", ")})` : `中文模式: ${mode}`
+  const areas: string[] = [
+    state.reply ? "回复=中文" : "回复=不注入",
+    state.thinking ? "思考=中文" : "思考=不注入",
+  ]
+  if (state.thinking) areas.push(state.enhanced ? "防漂移强化=开" : "防漂移强化=关")
+  areas.push(state.tools ? "工具=中文" : "工具=默认")
+
+  if (state.enabled) return `中文模式: ${mode} (${areas.join(", ")})`
+  // 关闭时也显示配置，方便用户确认重新开启后的行为；明确标注当前不生效。
+  return `中文模式: ${mode} (配置: ${areas.join(", ")}；当前不生效)`
 }
 
 /** 解析 /chinese 参数并更新状态 */
@@ -137,7 +156,7 @@ const TEXT_ENHANCED = [
 export default Plugin.define({
   id: "chinese-mode",
   async setup(ctx) {
-    // 每次模型请求前组装 system prompt 时注入中文指令（对应 V1 的
+    // 每次主对话模型请求前组装 system prompt 时注入中文指令（对应 V1 的
     // experimental.chat.system.transform，但 V2 使用 context hook）。
     await ctx.session.hook("context", (event) => {
       const state = loadState()
@@ -153,10 +172,15 @@ export default Plugin.define({
       ]
       if (parts.length === 0) return
 
-      event.system.push({ type: "text", text: parts.join("\n") })
+      event.system.push({
+        type: "text",
+        text: parts.join("\n"),
+        // 该段内容只在切换状态后变化，标记为可缓存提示段。
+        cache: { type: "ephemeral" as const },
+      })
     })
 
-    // 注册 /chinese 命令（V1 通过 commands/chinese.md + PowerShell 脚本实现；
+    // 注册 /chinese 命令（V1 通过 commands/chinese*.md + PowerShell 脚本实现；
     // 这里改用 V2 命令 API，跨平台且无需外部脚本）。
     await ctx.command.transform((editor) => {
       editor.add({
@@ -165,6 +189,7 @@ export default Plugin.define({
         execute: async ({ sessionID, prompt, delivery }) => {
           const { message } = applyAction(prompt.text)
           await ctx.session.prompt({
+            ...prompt,
             sessionID,
             text: `用户执行了 /chinese 命令来切换 opencode 中文模式，下面是切换脚本的输出：\n\n${message}\n\n请根据上面的输出，用一句简短的中文向用户确认当前中文模式的状态。不要执行任何其他操作，不要输出多余内容。`,
             delivery,

@@ -30,7 +30,9 @@ $ErrorActionPreference = "Stop"
 # 否则 writer 已按系统 ANSI 代码页缓存，补设无效导致 TUI 中文乱码）
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 
-$path = Join-Path $HOME ".config\opencode\chinese-mode.json"
+# 使用正斜杠以兼容 Windows PowerShell 7 与 Linux/macOS 上的 pwsh；
+# 反斜杠在 Unix 上不是路径分隔符，会导致状态文件写到错误位置。
+$path = Join-Path $HOME ".config/opencode/chinese-mode.json"
 
 # ---- 读取现有状态（缺失或损坏时回退到默认值）----
 $state = @{ enabled = $true; reply = $true; thinking = $true; tools = $false; enhanced = $true }
@@ -76,16 +78,18 @@ $state | ConvertTo-Json | Set-Content -LiteralPath $path -Encoding UTF8
 # ---- 输出人类可读状态（该输出会嵌入 prompt 发给模型做确认）----
 $mode = if ($state.enabled) { "已开启" } else { "已关闭" }
 $areas = @()
-if ($state.enabled) {
-    $areas += if ($state.reply) { "回复=中文" } else { "回复=不注入" }
-    $areas += if ($state.thinking) { "思考=中文" } else { "思考=不注入" }
-    if ($state.thinking) {
-        $areas += if ($state.enhanced) { "防漂移强化=开" } else { "防漂移强化=关" }
-    }
-    $areas += if ($state.tools) { "工具=中文" } else { "工具=默认" }
+$areas += if ($state.reply) { "回复=中文" } else { "回复=不注入" }
+$areas += if ($state.thinking) { "思考=中文" } else { "思考=不注入" }
+if ($state.thinking) {
+    $areas += if ($state.enhanced) { "防漂移强化=开" } else { "防漂移强化=关" }
 }
+$areas += if ($state.tools) { "工具=中文" } else { "工具=默认" }
+
 $status = "中文模式: $mode"
-if ($areas.Count -gt 0) {
+if ($state.enabled) {
     $status += " (" + ($areas -join ", ") + ")"
+} else {
+    # 关闭时也显示配置，方便用户确认重新开启后的行为；明确标注当前不生效。
+    $status += " (配置: " + ($areas -join ", ") + "；当前不生效)"
 }
 Write-Output $status
