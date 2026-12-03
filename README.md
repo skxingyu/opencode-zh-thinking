@@ -358,7 +358,6 @@ compose agent 基于 [superpowers-zh](https://github.com/jnMetaCode/superpowers-
 | chinese-documentation | 中文技术文档写作 |
 | chinese-git-workflow | Gitee/Coding 等平台适配 |
 | mcp-builder | MCP 服务器构建 |
-| dispatching-parallel-agents | 并行子 agent 编排 |
 | verification-before-completion | 完成前验证清单 |
 
 技能系统通过 OpenCode 的 `plugin` 机制自动加载和注册。
@@ -371,7 +370,7 @@ opencode-zh-thinking/
 ├── LICENSE                     # MIT 许可证
 ├── opencode.v1.json.example    # V1 配置示例
 ├── opencode.v2.json.example    # V2 配置示例（全局安装路径）
-├── AGENTS.md                   # 全局指令：语言要求 + 任务委托
+├── AGENTS.md                   # 全局指令：语言要求
 ├── instructions/
 │   └── workflow.md             # 工具调用后的语言保持规则
 ├── plugin/
@@ -584,7 +583,6 @@ oc
   - `loadState` 缺省 `enabled` 时保持开启；状态读取增加 mtime/size 缓存，写入改为临时文件 + rename
   - V2 `/chinese` 保留 `prompt` 的附件/元数据；注入 part 增加 ephemeral 缓存标记
   - 方案 B 的 `opencode attach` 改为 `opencode --server`；方案 A 原版的 `opencode --agent` 改为 `opencode run --agent`
-  - AGENTS.md 更新为 V2 的 `subagent` 工具，并说明 `researcher` 需自定义
   - `opencode.json.example` 重命名为 `opencode.v1.json.example`；`opencode.v2.json.example` 改为全局安装路径
   - README 增加 V2 对比、故障排查、卸载和 V1 升级清理步骤
 
