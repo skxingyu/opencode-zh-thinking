@@ -22,7 +22,6 @@
 | 写中文文档 | **superpowers:chinese-documentation** |
 | 使用 Gitee/Coding | **superpowers:chinese-git-workflow** |
 | 构建 MCP | **superpowers:mcp-builder** |
-| 需要并行子 agent | **superpowers:dispatching-parallel-agents** |
 | 完成分支前验证 | **superpowers:verification-before-completion** |
 | 完成开发分支 | **superpowers:finishing-a-development-branch** |
 
@@ -56,7 +55,6 @@
 - read/write/edit: 读写和编辑文件
 - grep/glob: 搜索文件内容和文件名
 - websearch/fetch: 搜索和获取网络信息
-- task: 将任务派发给子 agent（researcher / reviewer）
 - skill: 加载 superpowers-zh 技能
 - memory: 长期记忆管理
 - todowrite: 创建和维护任务列表

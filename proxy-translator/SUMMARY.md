@@ -51,7 +51,7 @@ OpenCode（以及许多 AI 编程工具）在生成回答时，会先输出一�
 ```
 ┌──────────────────────────────────────────────────────────────────┐
 │                         你的终端 / TUI                            │
-│                       opencode attach                            │
+│                       opencode --server                          │
 │                    http://localhost:8081                          │
 └──────────────────────────┬───────────────────────────────────────┘
                            │ HTTP 请求（所有流量）
@@ -455,7 +455,7 @@ opencode serve --port 4096
 npm run dev
 
 # 3. 启动 OpenCode TUI 并连接到代理
-opencode attach http://localhost:8081
+opencode --server http://localhost:8081
 ```
 
 ### 7.4 环境变量配置
@@ -647,7 +647,7 @@ npm run dev &
 sleep 2
 
 # 连接到代理
-opencode attach http://localhost:8081
+opencode --server http://localhost:8081
 ```
 
 ### C. 许可证
